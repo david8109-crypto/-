@@ -38,6 +38,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
@@ -95,9 +96,26 @@ class ApiController {
     return Map.of("state", service.state());
   }
 
+  @PostMapping("/circles")
+  Map<String, Object> createCircle(@RequestHeader("Authorization") String authorization, @RequestBody CircleRequest request) {
+    service.createCircle(userToken(authorization), request);
+    return Map.of("state", service.state());
+  }
+
+  @GetMapping("/circles/search")
+  List<CircleSearchView> searchCircles(@RequestHeader("Authorization") String authorization, @RequestParam(defaultValue = "") String q) {
+    return service.searchCircles(userToken(authorization), q);
+  }
+
+  @PostMapping("/circles/{id}/join")
+  Map<String, Object> joinCircle(@RequestHeader("Authorization") String authorization, @PathVariable String id, @RequestBody CircleJoinRequest request) {
+    service.joinCircle(userToken(authorization), id, request);
+    return Map.of("state", service.state());
+  }
+
   @PostMapping("/admin/login")
-  Map<String, String> adminLogin(@RequestBody AdminLoginRequest request) {
-    return Map.of("token", service.adminLogin(request.password()));
+  AdminAuthResponse adminLogin(@RequestBody AdminLoginRequest request) {
+    return service.adminLogin(request);
   }
 
   @PostMapping("/admin/matches")
@@ -132,6 +150,20 @@ class ApiController {
   Map<String, Object> updateUserBeans(@RequestHeader("Authorization") String authorization, @PathVariable String id, @RequestBody UserBeansRequest request) {
     service.requireAdmin(userToken(authorization));
     service.updateUserBeans(id, request);
+    return Map.of("state", service.state());
+  }
+
+  @DeleteMapping("/admin/circles/{id}")
+  Map<String, Object> deleteCircle(@RequestHeader("Authorization") String authorization, @PathVariable String id) {
+    service.requireAdmin(userToken(authorization));
+    service.deleteCircle(id);
+    return Map.of("state", service.state());
+  }
+
+  @DeleteMapping("/admin/circles/{circleId}/members/{userId}")
+  Map<String, Object> removeCircleMember(@RequestHeader("Authorization") String authorization, @PathVariable String circleId, @PathVariable String userId) {
+    service.requireAdmin(userToken(authorization));
+    service.removeCircleMember(circleId, userId);
     return Map.of("state", service.state());
   }
 
@@ -176,17 +208,24 @@ class AppService {
   private static final Map<String, BigDecimal> DEFAULT_GOALS_RATES = rateDefaults(
       "0", "13.0", "1", "5.0", "2", "3.6", "3", "3.35", "4", "5.25", "5", "9.25", "6", "16.0", "7+", "25.0");
   private final JdbcTemplate jdbc;
+  private final String adminUsername;
   private final String adminPassword;
   private final int tokenHours;
 
-  AppService(JdbcTemplate jdbc, @Value("${app.admin-password}") String adminPassword, @Value("${app.token-hours}") int tokenHours) {
+  AppService(
+      JdbcTemplate jdbc,
+      @Value("${app.admin-username}") String adminUsername,
+      @Value("${app.admin-password}") String adminPassword,
+      @Value("${app.token-hours}") int tokenHours) {
     this.jdbc = jdbc;
+    this.adminUsername = normalizeAdminUsername(adminUsername);
     this.adminPassword = adminPassword;
     this.tokenHours = tokenHours;
   }
 
   @PostConstruct
   void ensureSchema() {
+    createCircleTablesIfMissing();
     addColumnIfMissing("matches", "rate_scores_json", "TEXT NULL");
     addColumnIfMissing("matches", "rate_goals_json", "TEXT NULL");
     addColumnIfMissing("matches", "final_home_score", "INT NULL");
@@ -198,7 +237,7 @@ class AppService {
   }
 
   AppState state() {
-    return new AppState(users(), matches(), guesses(), settlements());
+    return new AppState(users(), matches(), guesses(), settlements(), circles(), circleMembers());
   }
 
   @Transactional
@@ -239,11 +278,76 @@ class AppService {
     return new AuthResponse(token, findUser(user.id()).orElseThrow(), state());
   }
 
+  @Transactional
+  void createCircle(String token, CircleRequest request) {
+    String userId = requireUser(token);
+    String name = requireCircleName(request.name());
+    String passcode = requirePasscode(request.passcode());
+    String salt = randomToken(18);
+    String circleId = id("circle");
+
+    try {
+      jdbc.update(
+          "INSERT INTO circles (id, name, passcode_hash, salt, owner_user_id) VALUES (?, ?, ?, ?, ?)",
+          circleId, name, hashPassword(passcode, salt), salt, userId);
+      jdbc.update("INSERT INTO circle_members (circle_id, user_id) VALUES (?, ?)", circleId, userId);
+    } catch (DuplicateKeyException error) {
+      throw new ApiException("圈子名称已存在，换一个更好认的名字吧。");
+    }
+  }
+
+  List<CircleSearchView> searchCircles(String token, String query) {
+    String userId = requireUser(token);
+    String keyword = text(query);
+    if (keyword.length() < 1) throw new ApiException("请输入圈子名称再搜索。");
+    String like = "%" + keyword + "%";
+
+    return jdbc.query(
+        """
+        SELECT c.id, c.name, c.owner_user_id, c.created_at,
+          COUNT(cm.user_id) AS member_count,
+          SUM(CASE WHEN cm.user_id = ? THEN 1 ELSE 0 END) AS joined
+        FROM circles c
+        LEFT JOIN circle_members cm ON cm.circle_id = c.id
+        WHERE c.name LIKE ?
+        GROUP BY c.id, c.name, c.owner_user_id, c.created_at
+        ORDER BY c.created_at DESC
+        LIMIT 12
+        """,
+        (rs, rowNum) -> new CircleSearchView(rs.getString("id"), rs.getString("name"), rs.getString("owner_user_id"),
+            rs.getInt("member_count"), rs.getInt("joined") > 0, rs.getTimestamp("created_at").toLocalDateTime().toString()),
+        userId, like);
+  }
+
+  @Transactional
+  void joinCircle(String token, String circleId, CircleJoinRequest request) {
+    String userId = requireUser(token);
+    CircleSecret circle = findCircleSecret(text(circleId)).orElseThrow(() -> new ApiException("圈子不存在。"));
+    String passcode = requirePasscode(request.passcode());
+    if (!circle.passcodeHash().equals(hashPassword(passcode, circle.salt()))) {
+      throw new ApiException("圈子口令不正确。");
+    }
+
+    try {
+      jdbc.update("INSERT INTO circle_members (circle_id, user_id) VALUES (?, ?)", circle.id(), userId);
+    } catch (DuplicateKeyException error) {
+      throw new ApiException("你已经在这个圈子里了。");
+    }
+  }
+
   String adminLogin(String password) {
     if (!adminPassword.equals(String.valueOf(password))) {
       throw new ApiException("管理密码不正确。");
     }
     return issueToken(null, "ADMIN");
+  }
+
+  AdminAuthResponse adminLogin(AdminLoginRequest request) {
+    String username = normalizeAdminUsername(request.username());
+    if (!adminUsername.equals(username) || !adminPassword.equals(String.valueOf(request.password()))) {
+      throw new ApiException("Admin username or password is incorrect.");
+    }
+    return new AdminAuthResponse(issueToken(null, "ADMIN"), state());
   }
 
   String requireUser(String token) {
@@ -367,6 +471,21 @@ class AppService {
     jdbc.update("UPDATE users SET beans = ? WHERE id = ?", beans, user.id());
   }
 
+  @Transactional
+  void deleteCircle(String circleId) {
+    CircleView circle = findCircle(text(circleId)).orElseThrow(() -> new ApiException("圈子不存在。"));
+    jdbc.update("DELETE FROM circles WHERE id = ?", circle.id());
+  }
+
+  @Transactional
+  void removeCircleMember(String circleId, String userId) {
+    CircleView circle = findCircle(text(circleId)).orElseThrow(() -> new ApiException("圈子不存在。"));
+    UserView user = findUser(text(userId)).orElseThrow(() -> new ApiException("用户不存在。"));
+    if (circle.ownerUserId().equals(user.id())) throw new ApiException("圈主不能直接移出，请删除整个圈子。");
+    int removed = jdbc.update("DELETE FROM circle_members WHERE circle_id = ? AND user_id = ?", circle.id(), user.id());
+    if (removed == 0) throw new ApiException("该用户不在这个圈子里。");
+  }
+
   private List<UserView> users() {
     return jdbc.query("SELECT id, username, nickname, avatar, beans, created_at, updated_at FROM users ORDER BY beans DESC, nickname ASC",
         (rs, rowNum) -> new UserView(rs.getString("id"), rs.getString("username"), rs.getString("nickname"), rs.getString("avatar"),
@@ -395,12 +514,41 @@ class AppService {
             rs.getTimestamp("created_at").toLocalDateTime().toString()));
   }
 
+  private List<CircleView> circles() {
+    return jdbc.query(
+        """
+        SELECT c.id, c.name, c.owner_user_id, c.created_at, COUNT(cm.user_id) AS member_count
+        FROM circles c
+        LEFT JOIN circle_members cm ON cm.circle_id = c.id
+        GROUP BY c.id, c.name, c.owner_user_id, c.created_at
+        ORDER BY c.created_at DESC
+        """,
+        (rs, rowNum) -> new CircleView(rs.getString("id"), rs.getString("name"), rs.getString("owner_user_id"),
+            rs.getInt("member_count"), rs.getTimestamp("created_at").toLocalDateTime().toString()));
+  }
+
+  private List<CircleMemberView> circleMembers() {
+    return jdbc.query("SELECT circle_id, user_id, joined_at FROM circle_members ORDER BY joined_at ASC",
+        (rs, rowNum) -> new CircleMemberView(rs.getString("circle_id"), rs.getString("user_id"), rs.getTimestamp("joined_at").toLocalDateTime().toString()));
+  }
+
   private Optional<UserView> findUser(String id) {
     return users().stream().filter(user -> user.id().equals(id)).findFirst();
   }
 
   private Optional<MatchView> findMatch(String id) {
     return matches().stream().filter(match -> match.id().equals(id)).findFirst();
+  }
+
+  private Optional<CircleView> findCircle(String id) {
+    return circles().stream().filter(circle -> circle.id().equals(id)).findFirst();
+  }
+
+  private Optional<CircleSecret> findCircleSecret(String id) {
+    return jdbc.query(
+        "SELECT id, passcode_hash, salt FROM circles WHERE id = ?",
+        (rs, rowNum) -> new CircleSecret(rs.getString("id"), rs.getString("passcode_hash"), rs.getString("salt")),
+        id).stream().findFirst();
   }
 
   private String issueToken(String userId, String role) {
@@ -425,6 +573,12 @@ class AppService {
     return username;
   }
 
+  private static String normalizeAdminUsername(String value) {
+    String username = text(value).toLowerCase();
+    if (!username.matches("[a-z0-9_]{3,24}")) throw new ApiException("Admin username is invalid.");
+    return username;
+  }
+
   private static String requirePassword(String value) {
     String password = String.valueOf(value == null ? "" : value);
     if (password.length() < 6 || password.length() > 64) throw new ApiException("密码长度需为 6-64 位。");
@@ -438,6 +592,18 @@ class AppService {
       throw new ApiException("头像链接必须是 http 或 https 图片地址。");
     }
     return avatar;
+  }
+
+  private static String requireCircleName(String value) {
+    String name = text(value);
+    if (name.length() < 2 || name.length() > 24) throw new ApiException("圈子名称需要 2-24 个字符。");
+    return name;
+  }
+
+  private static String requirePasscode(String value) {
+    String passcode = text(value);
+    if (passcode.length() < 4 || passcode.length() > 32) throw new ApiException("圈子口令需要 4-32 个字符。");
+    return passcode;
   }
 
   private static String validateResult(String value) {
@@ -571,6 +737,33 @@ class AppService {
     }
   }
 
+  private void createCircleTablesIfMissing() {
+    jdbc.execute("""
+        CREATE TABLE IF NOT EXISTS circles (
+          id VARCHAR(64) PRIMARY KEY,
+          name VARCHAR(24) NOT NULL UNIQUE,
+          passcode_hash VARCHAR(128) NOT NULL,
+          salt VARCHAR(64) NOT NULL,
+          owner_user_id VARCHAR(64) NOT NULL,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          INDEX idx_circles_owner (owner_user_id),
+          CONSTRAINT fk_circles_owner FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """);
+    jdbc.execute("""
+        CREATE TABLE IF NOT EXISTS circle_members (
+          circle_id VARCHAR(64) NOT NULL,
+          user_id VARCHAR(64) NOT NULL,
+          joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (circle_id, user_id),
+          INDEX idx_circle_members_user (user_id),
+          CONSTRAINT fk_circle_members_circle FOREIGN KEY (circle_id) REFERENCES circles(id) ON DELETE CASCADE,
+          CONSTRAINT fk_circle_members_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """);
+  }
+
   private void replaceGuessUniqueIndex() {
     addIndexIfMissing("guesses", "idx_guesses_user", "user_id");
     addIndexIfMissing("guesses", "idx_guesses_match", "match_id");
@@ -635,17 +828,24 @@ class ApiException extends RuntimeException {
 
 record LoginRequest(String username, String password) {}
 record RegisterRequest(String username, String password, String nickname, String avatar) {}
-record AdminLoginRequest(String password) {}
+record AdminLoginRequest(String username, String password) {}
 record GuessRequest(String matchId, String playType, String pick, Integer stake) {}
+record CircleRequest(String name, String passcode) {}
+record CircleJoinRequest(String passcode) {}
 record MatchRequest(String homeTeam, String awayTeam, String kickoff, Rates rates) {}
 record SettleRequest(Integer homeScore, Integer awayScore) {}
 record UserBeansRequest(Integer beans) {}
 record Rates(BigDecimal home, BigDecimal draw, BigDecimal away, Map<String, BigDecimal> scores, Map<String, BigDecimal> goals) {}
 record AuthResponse(String token, UserView user, AppState state) {}
-record AppState(List<UserView> users, List<MatchView> matches, List<GuessView> guesses, List<SettlementView> settlements) {}
+record AdminAuthResponse(String token, AppState state) {}
+record AppState(List<UserView> users, List<MatchView> matches, List<GuessView> guesses, List<SettlementView> settlements, List<CircleView> circles, List<CircleMemberView> circleMembers) {}
 record UserView(String id, String username, String nickname, String avatar, int beans, String createdAt, String updatedAt) {}
 record MatchView(String id, String homeTeam, String awayTeam, String kickoff, Rates rates, String status, String finalResult, Integer finalHomeScore, Integer finalAwayScore) {}
 record GuessView(String id, String userId, String matchId, String playType, String pick, int stake, BigDecimal rate, String status, String result, int delta, String createdAt) {}
 record SettlementView(String id, String userId, String matchId, String guessId, String playType, String pick, String finalResult, String finalValue, int delta, String createdAt) {}
+record CircleView(String id, String name, String ownerUserId, int memberCount, String createdAt) {}
+record CircleMemberView(String circleId, String userId, String joinedAt) {}
+record CircleSearchView(String id, String name, String ownerUserId, int memberCount, boolean joined, String createdAt) {}
+record CircleSecret(String id, String passcodeHash, String salt) {}
 record DbUser(String id, String passwordHash, String salt) {}
 record TokenRecord(String userId, String role, LocalDateTime expiresAt) {}

@@ -66,6 +66,28 @@ CREATE TABLE IF NOT EXISTS settlements (
   CONSTRAINT fk_settlements_guess FOREIGN KEY (guess_id) REFERENCES guesses(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS circles (
+  id VARCHAR(64) PRIMARY KEY,
+  name VARCHAR(24) NOT NULL UNIQUE,
+  passcode_hash VARCHAR(128) NOT NULL,
+  salt VARCHAR(64) NOT NULL,
+  owner_user_id VARCHAR(64) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_circles_owner (owner_user_id),
+  CONSTRAINT fk_circles_owner FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS circle_members (
+  circle_id VARCHAR(64) NOT NULL,
+  user_id VARCHAR(64) NOT NULL,
+  joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (circle_id, user_id),
+  INDEX idx_circle_members_user (user_id),
+  CONSTRAINT fk_circle_members_circle FOREIGN KEY (circle_id) REFERENCES circles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_circle_members_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS auth_tokens (
   id VARCHAR(64) PRIMARY KEY,
   token_hash VARCHAR(128) NOT NULL UNIQUE,

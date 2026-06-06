@@ -1,6 +1,12 @@
 const CURRENT_USER_KEY = "world-cup-fun-beans-current-user";
 const AUTH_TOKEN_KEY = "world-cup-fun-beans-auth-token";
 const ADMIN_TOKEN_KEY = "world-cup-fun-beans-admin-token";
+const ACTIVE_CIRCLE_KEY = "world-cup-fun-beans-active-circle";
+const ACTIVE_LEADERBOARD_KEY = "world-cup-fun-beans-active-leaderboard";
+const ADMIN_USERNAME =
+  typeof window.__ADMIN_USERNAME === "string" && window.__ADMIN_USERNAME.trim()
+    ? window.__ADMIN_USERNAME.trim().toLowerCase()
+    : "admin";
 const API_BASE_URL =
   typeof window.__API_BASE_URL === "string" && window.__API_BASE_URL.trim()
     ? window.__API_BASE_URL.trim().replace(/\/$/, "")
@@ -56,9 +62,9 @@ const SCORE_LABELS = {
   "lose-other": "负其它",
 };
 const SCORE_GROUPS = [
-  ["1-0", "2-0", "2-1", "3-0", "3-1", "3-2", "4-0", "4-1", "4-2", "5-0", "5-1", "5-2", "win-other"],
-  ["0-0", "1-1", "2-2", "3-3", "draw-other"],
-  ["0-1", "0-2", "1-2", "0-3", "1-3", "2-3", "0-4", "1-4", "2-4", "0-5", "1-5", "2-5", "lose-other"],
+  { label: "主队比分", picks: ["1-0", "2-0", "2-1", "3-0", "3-1", "3-2", "4-0", "4-1", "4-2", "5-0", "5-1", "5-2", "win-other"] },
+  { label: "平局比分", picks: ["0-0", "1-1", "2-2", "3-3", "draw-other"] },
+  { label: "客队比分", picks: ["0-1", "0-2", "1-2", "0-3", "1-3", "2-3", "0-4", "1-4", "2-4", "0-5", "1-5", "2-5", "lose-other"] },
 ];
 const GOALS_LABELS = {
   0: "0",
@@ -70,16 +76,27 @@ const GOALS_LABELS = {
   6: "6",
   "7+": "7+",
 };
+const LEADERBOARD_TYPES = [
+  { key: "beans", label: "快乐豆榜", hint: "看谁手里豆最多" },
+  { key: "accuracy", label: "命中率榜", hint: "已结算 3 次起算" },
+  { key: "profit", label: "暴富榜", hint: "看累计净收益" },
+];
+const ACCURACY_MIN_SETTLED = 3;
 
 let state = {
   users: [],
   matches: [],
   guesses: [],
   settlements: [],
+  circles: [],
+  circleMembers: [],
 };
 let authToken = localStorage.getItem(AUTH_TOKEN_KEY) || "";
 let currentUserId = localStorage.getItem(CURRENT_USER_KEY) || "";
 let adminToken = sessionStorage.getItem(ADMIN_TOKEN_KEY) || "";
+let activeCircleId = localStorage.getItem(ACTIVE_CIRCLE_KEY) || "global";
+let activeLeaderboardType = localStorage.getItem(ACTIVE_LEADERBOARD_KEY) || "beans";
+let circleSearchResults = [];
 let authMode = "login";
 let selectedPicks = {};
 let activePlayTypes = {};
@@ -105,8 +122,16 @@ const currentUserAvatarEl = document.querySelector("#current-user-avatar");
 const matchListEl = document.querySelector("#match-list");
 const historyListEl = document.querySelector("#history-list");
 const leaderboardListEl = document.querySelector("#leaderboard-list");
+const circleFilterListEl = document.querySelector("#circle-filter-list");
+const activeCircleSummaryEl = document.querySelector("#active-circle-summary");
+const circleCreateForm = document.querySelector("#circle-create-form");
+const circleSearchForm = document.querySelector("#circle-search-form");
+const circleSearchResultsEl = document.querySelector("#circle-search-results");
+const leaderboardTypeSwitcherEl = document.querySelector("#leaderboard-type-switcher");
+const adminOverviewEl = document.querySelector("#admin-overview");
 const adminMatchListEl = document.querySelector("#admin-match-list");
 const adminUserListEl = document.querySelector("#admin-user-list");
+const adminCircleListEl = document.querySelector("#admin-circle-list");
 const adminForm = document.querySelector("#admin-form");
 const adminSubmitButton = document.querySelector("#admin-submit");
 const adminCancelEditButton = document.querySelector("#admin-cancel-edit");
@@ -158,6 +183,10 @@ function getCurrentUser() {
   return state.users.find((user) => user.id === currentUserId) || null;
 }
 
+function getUser(userId) {
+  return state.users.find((user) => user.id === userId) || null;
+}
+
 function setSession(result) {
   authToken = result.token;
   currentUserId = result.user.id;
@@ -183,6 +212,7 @@ function showAdminPage() {
   entryView.classList.add("hidden");
   mainView.classList.remove("hidden");
   document.body.classList.add("admin-page");
+  render();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -300,31 +330,123 @@ function setAuthMode(mode) {
   passwordInput.autocomplete = isRegister ? "new-password" : "current-password";
 }
 
-function rankUsers() {
-  return [...state.users].sort((a, b) => b.beans - a.beans || a.nickname.localeCompare(b.nickname, "zh-CN"));
+function isAdminLogin(formData) {
+  return authMode === "login" && String(formData.get("username") || "").trim().toLowerCase() === ADMIN_USERNAME;
 }
 
-function userStats(userId) {
+function getCircle(circleId) {
+  return state.circles.find((circle) => circle.id === circleId) || null;
+}
+
+function circleMembers(circleId) {
+  return state.circleMembers.filter((member) => member.circleId === circleId).map((member) => member.userId);
+}
+
+function userCircles(userId) {
+  const joinedIds = new Set(state.circleMembers.filter((member) => member.userId === userId).map((member) => member.circleId));
+  return state.circles.filter((circle) => joinedIds.has(circle.id));
+}
+
+function ensureActiveCircle(userId) {
+  if (activeCircleId === "global") return;
+  const isMember = state.circleMembers.some((member) => member.circleId === activeCircleId && member.userId === userId);
+  if (!isMember) {
+    activeCircleId = "global";
+    localStorage.setItem(ACTIVE_CIRCLE_KEY, activeCircleId);
+  }
+}
+
+function activeCircleName() {
+  return activeCircleId === "global" ? "全站榜" : getCircle(activeCircleId)?.name || "全站榜";
+}
+
+function ensureActiveLeaderboardType() {
+  if (LEADERBOARD_TYPES.some((item) => item.key === activeLeaderboardType)) return;
+  activeLeaderboardType = "beans";
+  localStorage.setItem(ACTIVE_LEADERBOARD_KEY, activeLeaderboardType);
+}
+
+function formatSignedBeans(value) {
+  const number = Number(value) || 0;
+  return `${number >= 0 ? "+" : ""}${formatBeans(number)}`;
+}
+
+function formatPercent(value) {
+  if (!Number.isFinite(value)) return "0%";
+  return `${Math.round(value * 100)}%`;
+}
+
+function leaderboardStats(userId) {
   const guesses = state.guesses.filter((guess) => guess.userId === userId);
   const settled = guesses.filter((guess) => guess.status === "settled");
   const wins = settled.filter((guess) => guess.result === "hit").length;
+  const profit = settled.reduce((sum, guess) => sum + (Number(guess.delta) || 0), 0);
+  const bestWin = Math.max(0, ...settled.map((guess) => Number(guess.delta) || 0));
+  const accuracy = settled.length ? wins / settled.length : 0;
   const lastSettlement = [...state.settlements].reverse().find((item) => item.userId === userId);
-  const rank = rankUsers().findIndex((user) => user.id === userId) + 1;
 
   return {
     played: guesses.length,
+    settled: settled.length,
     wins,
+    accuracy,
+    accuracyQualified: settled.length >= ACCURACY_MIN_SETTLED,
+    profit,
+    bestWin,
     lastDelta: lastSettlement ? lastSettlement.delta : 0,
+  };
+}
+
+function compareNames(a, b) {
+  return a.nickname.localeCompare(b.nickname, "zh-CN");
+}
+
+function rankUsers(circleId = activeCircleId, leaderboardType = activeLeaderboardType) {
+  const allowedIds = circleId === "global" ? null : new Set(circleMembers(circleId));
+  return state.users
+    .filter((user) => !allowedIds || allowedIds.has(user.id))
+    .sort((a, b) => {
+      const aStats = leaderboardStats(a.id);
+      const bStats = leaderboardStats(b.id);
+      if (leaderboardType === "accuracy") {
+        return (
+          Number(bStats.accuracyQualified) - Number(aStats.accuracyQualified) ||
+          bStats.accuracy - aStats.accuracy ||
+          bStats.wins - aStats.wins ||
+          bStats.settled - aStats.settled ||
+          compareNames(a, b)
+        );
+      }
+      if (leaderboardType === "profit") {
+        return bStats.profit - aStats.profit || bStats.bestWin - aStats.bestWin || b.beans - a.beans || compareNames(a, b);
+      }
+      return b.beans - a.beans || compareNames(a, b);
+    });
+}
+
+function userStats(userId, circleId = activeCircleId, leaderboardType = activeLeaderboardType) {
+  const stats = leaderboardStats(userId);
+  const rank = rankUsers(circleId, leaderboardType).findIndex((user) => user.id === userId) + 1;
+
+  return {
+    ...stats,
     rank: rank || "-",
   };
 }
 
 function render() {
+  if (adminToken && document.body.classList.contains("admin-page")) {
+    renderAdmin();
+    return;
+  }
+
   const user = getCurrentUser();
   if (!user) {
     showEntry();
     return;
   }
+  ensureActiveCircle(user.id);
+  ensureActiveLeaderboardType();
 
   balanceEl.textContent = formatBeans(user.beans);
   currentUserNameEl.textContent = user.nickname;
@@ -337,7 +459,7 @@ function render() {
 
   renderMatches(user);
   renderHistory(user);
-  renderLeaderboard();
+  renderLeaderboard(user);
   renderAdmin();
 }
 
@@ -360,7 +482,7 @@ function renderMatches(user) {
         : `开放竞猜中 · ${guessCount} 人已参与`;
 
       return `
-        <article class="match-card">
+        <article class="match-card ${isSettled ? "is-settled" : "is-live"}">
           <div class="match-main">
             <div class="team">
               <strong>${escapeHtml(match.homeTeam)}</strong>
@@ -392,11 +514,11 @@ function renderPickZone(match, playType, selected, disabled) {
 
   const rates = match.rates.scores || {};
   return SCORE_GROUPS.map((group) => {
-    const buttons = group
+    const buttons = group.picks
       .filter((pick) => Object.prototype.hasOwnProperty.call(rates, pick))
       .map((pick) => pickButton(match, playType, pick, rates[pick], selected, disabled))
       .join("");
-    return buttons ? `<div class="score-pick-group">${buttons}</div>` : "";
+    return buttons ? `<div class="score-pick-group"><span class="score-group-label">${group.label}</span>${buttons}</div>` : "";
   }).join("");
 }
 
@@ -431,7 +553,7 @@ function renderGuessArea(match, guess, isSettled, user, playType) {
     <form class="guess-form" data-match-id="${match.id}" data-play-type="${playType}">
       <div class="guess-input-wrap">
         <input name="stake" type="number" min="1" max="${Math.max(user.beans, 0)}" step="1" placeholder="投入快乐豆数量" required />
-        <p class="form-hint">当前可用 ${formatBeans(user.beans)} 快乐豆，确认后本场 ${playLabel(playType)} 不能重复竞猜。</p>
+        <p class="form-hint" data-live-balance-for="${escapeHtml(user.id)}">实时余额 ${formatBeans(user.beans)} 快乐豆，确认后本场 ${playLabel(playType)} 不能重复竞猜。</p>
       </div>
       <button type="submit">确认竞猜</button>
     </form>
@@ -478,30 +600,135 @@ function renderHistory(user) {
     .join("");
 }
 
-function renderLeaderboard() {
+function renderCircleControls(user) {
+  const joined = userCircles(user.id);
+  const activeCircle = getCircle(activeCircleId);
+  const activeMemberCount = activeCircleId === "global" ? state.users.length : activeCircle?.memberCount || circleMembers(activeCircleId).length;
+  activeCircleSummaryEl.textContent =
+    activeCircleId === "global"
+      ? `当前显示全站排行榜，共 ${state.users.length} 位朋友。`
+      : `当前显示“${activeCircle?.name || "圈子"}”排行榜，共 ${activeMemberCount} 位成员。`;
+
+  circleFilterListEl.innerHTML = [
+    `<button class="circle-chip ${activeCircleId === "global" ? "active" : ""}" type="button" data-circle-filter="global">全站榜</button>`,
+    ...joined.map(
+      (circle) =>
+        `<button class="circle-chip ${activeCircleId === circle.id ? "active" : ""}" type="button" data-circle-filter="${circle.id}">${escapeHtml(circle.name)}<span>${circle.memberCount} 人</span></button>`
+    ),
+  ].join("");
+
+  renderCircleSearchResults();
+}
+
+function renderLeaderboardTypeSwitcher() {
+  leaderboardTypeSwitcherEl.innerHTML = LEADERBOARD_TYPES.map(
+    (type) => `
+      <button class="leaderboard-type-button ${activeLeaderboardType === type.key ? "active" : ""}" type="button" data-leaderboard-type="${type.key}">
+        <strong>${type.label}</strong>
+        <span>${type.hint}</span>
+      </button>
+    `
+  ).join("");
+}
+
+function renderCircleSearchResults() {
+  if (!circleSearchResults.length) {
+    circleSearchResultsEl.innerHTML = "";
+    return;
+  }
+
+  circleSearchResultsEl.innerHTML = circleSearchResults
+    .map(
+      (circle) => `
+        <article class="circle-result">
+          <div>
+            <strong>${escapeHtml(circle.name)}</strong>
+            <span>${circle.memberCount} 位成员</span>
+          </div>
+          <button type="button" data-join-circle="${circle.id}" ${circle.joined ? "disabled" : ""}>${circle.joined ? "已加入" : "加入圈子"}</button>
+        </article>
+      `
+    )
+    .join("");
+}
+
+function renderLeaderboard(user = getCurrentUser()) {
+  if (user) renderCircleControls(user);
+  renderLeaderboardTypeSwitcher();
   const users = rankUsers();
 
   if (!users.length) {
-    leaderboardListEl.innerHTML = `<p class="empty-state">还没有朋友加入。第一个注册的人会暂时坐上榜首。</p>`;
+    leaderboardListEl.innerHTML =
+      activeCircleId === "global"
+        ? `<p class="empty-state">还没有朋友加入。第一个注册的人会暂时坐上榜首。</p>`
+        : `<p class="empty-state">这个圈子里还没有其他成员。把圈子名称和口令发给朋友，等他们加入后这里就会开始排名。</p>`;
     return;
   }
 
   leaderboardListEl.innerHTML = users
     .map((user, index) => {
-      const stats = userStats(user.id);
+      const stats = leaderboardStats(user.id);
+      const metric = leaderboardMetric(user, stats);
       return `
-        <article class="rank-row">
+        <article class="rank-row rank-row-${activeLeaderboardType} ${index < 3 ? "rank-row-podium" : ""}">
           <div class="rank-number">${index + 1}</div>
           ${avatarMarkup(user)}
-          <div>
-            <div class="rank-name">${escapeHtml(user.nickname)}</div>
-            <span class="rank-meta">参与 ${stats.played} 场 / 猜中 ${stats.wins} 次</span>
+          <div class="rank-profile">
+            <div class="rank-name-line">
+              <div class="rank-name">${escapeHtml(user.nickname)}</div>
+              <span class="rank-badge">${rankBadge(activeLeaderboardType, index, stats)}</span>
+            </div>
+            <span class="rank-meta">${metric.meta}</span>
           </div>
-          <div class="rank-beans">${formatBeans(user.beans)}</div>
+          <div class="rank-beans">
+            <strong>${metric.value}</strong>
+            <span>${metric.label}</span>
+          </div>
         </article>
       `;
     })
     .join("");
+}
+
+function leaderboardMetric(user, stats) {
+  if (activeLeaderboardType === "accuracy") {
+    return {
+      value: stats.accuracyQualified ? formatPercent(stats.accuracy) : "样本不足",
+      label: "命中率",
+      meta: `参与 ${stats.played} 场 / 猜中 ${stats.wins} 次 / 已结算 ${stats.settled} 次`,
+    };
+  }
+  if (activeLeaderboardType === "profit") {
+    return {
+      value: formatSignedBeans(stats.profit),
+      label: "累计净收益",
+      meta: `参与 ${stats.played} 场 / 最大单场 ${formatSignedBeans(stats.bestWin)} 快乐豆`,
+    };
+  }
+  return {
+    value: formatBeans(user.beans),
+    label: "快乐豆",
+    meta: `参与 ${stats.played} 场 / 猜中 ${stats.wins} 次 / 命中率 ${formatPercent(stats.accuracy)}`,
+  };
+}
+
+function rankBadge(leaderboardType, index, stats) {
+  if (leaderboardType === "accuracy") {
+    if (!stats.accuracyQualified) return "样本不足";
+    if (index === 0) return "神射手";
+    if (stats.accuracy >= 0.6) return "预言家";
+    if (stats.wins > 0) return "手感回暖";
+    return "继续校准";
+  }
+  if (leaderboardType === "profit") {
+    if (index === 0 && stats.profit > 0) return "一夜暴富";
+    if (stats.bestWin >= 500) return "冷门猎手";
+    if (stats.profit > 0) return "翻盘剧本";
+    return "还在蓄力";
+  }
+  if (index === 0) return "榜一大哥";
+  if (stats.wins >= 3 || stats.profit >= 0) return "稳健豆王";
+  return "潜力选手";
 }
 
 function setRateFields(rates = {}) {
@@ -630,6 +857,8 @@ function renderAdmin() {
   adminLogoutButton.classList.toggle("hidden", !unlocked);
 
   if (!unlocked) return;
+  renderAdminOverview();
+  renderAdminCircles();
   renderAdminUsers();
   if (!state.matches.length) {
     adminMatchListEl.innerHTML = `<p class="empty-state">暂无比赛。</p>`;
@@ -657,6 +886,79 @@ function renderAdmin() {
             <input data-away-score-for="${match.id}" type="number" min="0" max="30" placeholder="客队分" ${isSettled ? "disabled" : ""} />
             <button type="button" data-edit-match="${match.id}" ${isSettled ? "disabled" : ""}>修改</button>
             <button type="button" data-settle="${match.id}" ${isSettled ? "disabled" : ""}>录入并结算</button>
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+}
+
+function renderAdminOverview() {
+  const pendingMatches = state.matches.filter((match) => match.status !== "settled").length;
+  const settledMatches = state.matches.length - pendingMatches;
+  const totalMembers = state.circleMembers.length;
+  const totalBeans = state.users.reduce((sum, user) => sum + Number(user.beans || 0), 0);
+
+  adminOverviewEl.innerHTML = `
+    <article class="admin-stat-card">
+      <span>比赛</span>
+      <strong>${state.matches.length}</strong>
+      <small>${pendingMatches} 场待结算</small>
+    </article>
+    <article class="admin-stat-card">
+      <span>用户</span>
+      <strong>${state.users.length}</strong>
+      <small>${formatBeans(totalBeans)} 快乐豆</small>
+    </article>
+    <article class="admin-stat-card">
+      <span>排行榜圈子</span>
+      <strong>${state.circles.length}</strong>
+      <small>${totalMembers} 个成员关系</small>
+    </article>
+    <article class="admin-stat-card">
+      <span>已结算</span>
+      <strong>${settledMatches}</strong>
+      <small>${state.settlements.length} 条结算记录</small>
+    </article>
+  `;
+}
+
+function renderAdminCircles() {
+  if (!state.circles.length) {
+    adminCircleListEl.innerHTML = `<p class="empty-state">暂无排行榜圈子。用户在排行榜页创建圈子后，这里会出现成员管理入口。</p>`;
+    return;
+  }
+
+  adminCircleListEl.innerHTML = state.circles
+    .map((circle) => {
+      const owner = getUser(circle.ownerUserId);
+      const members = circleMembers(circle.id)
+        .map((userId) => getUser(userId))
+        .filter(Boolean);
+      const memberMarkup = members.length
+        ? members
+            .map(
+              (member) => `
+                <span class="admin-member-chip">
+                  <span>${escapeHtml(member.nickname)}${member.id === circle.ownerUserId ? "（圈主）" : ""}</span>
+                  <button class="subtle-button danger-button" type="button" data-remove-circle-member="${circle.id}" data-member-id="${member.id}" ${
+                    member.id === circle.ownerUserId ? "disabled" : ""
+                  }>移除</button>
+                </span>
+              `
+            )
+            .join("")
+        : `<p class="record-meta">暂无成员。</p>`;
+
+      return `
+        <article class="admin-card admin-circle-card">
+          <div>
+            <h3>${escapeHtml(circle.name)}</h3>
+            <p class="record-meta">圈主 ${escapeHtml(owner?.nickname || "已删除用户")} / ${circle.memberCount} 位成员 / 创建于 ${formatTime(circle.createdAt)}</p>
+            <div class="admin-circle-members">${memberMarkup}</div>
+          </div>
+          <div class="admin-actions">
+            <button class="danger-button" type="button" data-delete-circle="${circle.id}">删除圈子</button>
           </div>
         </article>
       `;
@@ -696,6 +998,24 @@ function renderAdminUsers() {
 }
 
 async function submitAuth(formData) {
+  if (isAdminLogin(formData)) {
+    const result = await api("/api/admin/login", {
+      method: "POST",
+      body: JSON.stringify({
+        username: formData.get("username"),
+        password: formData.get("password"),
+      }),
+    });
+    adminToken = result.token;
+    state = result.state || (await api("/api/state"));
+    sessionStorage.setItem(ADMIN_TOKEN_KEY, adminToken);
+    clearSession();
+    authForm.reset();
+    showToast("Admin login successful.");
+    showAdminPage();
+    return;
+  }
+
   const endpoint = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
   const payload = {
     username: formData.get("username"),
@@ -712,8 +1032,66 @@ async function submitAuth(formData) {
   });
   state = result.state;
   setSession(result);
+  adminToken = "";
+  sessionStorage.removeItem(ADMIN_TOKEN_KEY);
   showToast(authMode === "register" ? "注册成功，已领取 1000 快乐豆。" : "登录成功，欢迎回来。");
   showMain();
+}
+
+async function createCircle(formData) {
+  try {
+    const result = await api("/api/circles", {
+      method: "POST",
+      body: JSON.stringify({
+        name: formData.get("name"),
+        passcode: formData.get("passcode"),
+      }),
+    });
+    state = result.state;
+    const circle = state.circles.find((item) => item.name === String(formData.get("name")).trim());
+    activeCircleId = circle?.id || "global";
+    localStorage.setItem(ACTIVE_CIRCLE_KEY, activeCircleId);
+    circleSearchResults = [];
+    circleCreateForm.reset();
+    showToast(`圈子“${circle?.name || formData.get("name")}”已建立。`);
+    render();
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+async function searchCircles(query) {
+  try {
+    circleSearchResults = await api(`/api/circles/search?q=${encodeURIComponent(query)}`);
+    if (!circleSearchResults.length) showToast("没有搜到同名圈子，确认一下名称再试。");
+    renderCircleSearchResults();
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+async function joinCircle(circleId) {
+  const passcode = circleSearchForm.elements.passcode.value;
+  if (!passcode.trim()) {
+    showToast("请输入圈子口令。");
+    return;
+  }
+
+  try {
+    const result = await api(`/api/circles/${encodeURIComponent(circleId)}/join`, {
+      method: "POST",
+      body: JSON.stringify({ passcode }),
+    });
+    state = result.state;
+    activeCircleId = circleId;
+    localStorage.setItem(ACTIVE_CIRCLE_KEY, activeCircleId);
+    circleSearchResults = circleSearchResults.map((circle) => (circle.id === circleId ? { ...circle, joined: true } : circle));
+    circleSearchForm.reset();
+    showToast(`已加入“${activeCircleName()}”。`);
+    render();
+  } catch (error) {
+    showToast(error.message);
+  }
 }
 
 async function submitGuess(matchId, playType, stakeValue) {
@@ -722,6 +1100,7 @@ async function submitGuess(matchId, playType, stakeValue) {
     showToast(`请先选择一个${playLabel(playType)}选项。`);
     return;
   }
+  await loadState({ silent: true });
   const stake = Number(stakeValue);
   const user = getCurrentUser();
   if (!Number.isFinite(stake) || stake <= 0) {
@@ -859,6 +1238,47 @@ async function updateUserBeans(userId, beansValue) {
   }
 }
 
+async function deleteCircle(circleId) {
+  const circle = getCircle(circleId);
+  if (!circle) return;
+  if (!window.confirm(`确认删除圈子“${circle.name}”吗？该圈子的排行榜范围和成员关系会一起清理。`)) return;
+
+  try {
+    const result = await api(`/api/admin/circles/${encodeURIComponent(circleId)}`, {
+      admin: true,
+      method: "DELETE",
+    });
+    state = result.state;
+    if (activeCircleId === circleId) {
+      activeCircleId = "global";
+      localStorage.setItem(ACTIVE_CIRCLE_KEY, activeCircleId);
+    }
+    showToast("圈子已删除。");
+    render();
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+async function removeCircleMember(circleId, userId) {
+  const circle = getCircle(circleId);
+  const user = getUser(userId);
+  if (!circle || !user) return;
+  if (!window.confirm(`确认把“${user.nickname}”移出圈子“${circle.name}”吗？`)) return;
+
+  try {
+    const result = await api(`/api/admin/circles/${encodeURIComponent(circleId)}/members/${encodeURIComponent(userId)}`, {
+      admin: true,
+      method: "DELETE",
+    });
+    state = result.state;
+    showToast("圈子成员已移除。");
+    render();
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
 document.querySelectorAll(".auth-mode button").forEach((button) => {
   button.addEventListener("click", () => setAuthMode(button.dataset.mode));
 });
@@ -886,6 +1306,8 @@ authForm.addEventListener("submit", async (event) => {
 
 document.querySelector("#switch-user").addEventListener("click", () => {
   clearSession();
+  adminToken = "";
+  sessionStorage.removeItem(ADMIN_TOKEN_KEY);
   authForm.reset();
   setAvatarElement(avatarPreview, { nickname: "我", avatar: "" });
   showEntry();
@@ -928,14 +1350,47 @@ matchListEl.addEventListener("submit", (event) => {
   submitGuess(form.dataset.matchId, form.dataset.playType, form.elements.stake.value);
 });
 
+circleFilterListEl.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-circle-filter]");
+  if (!button) return;
+  activeCircleId = button.dataset.circleFilter;
+  localStorage.setItem(ACTIVE_CIRCLE_KEY, activeCircleId);
+  render();
+});
+
+circleCreateForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  createCircle(new FormData(circleCreateForm));
+});
+
+circleSearchForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  searchCircles(circleSearchForm.elements.query.value);
+});
+
+circleSearchResultsEl.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-join-circle]");
+  if (!button || button.disabled) return;
+  joinCircle(button.dataset.joinCircle);
+});
+
+leaderboardTypeSwitcherEl.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-leaderboard-type]");
+  if (!button) return;
+  activeLeaderboardType = button.dataset.leaderboardType;
+  localStorage.setItem(ACTIVE_LEADERBOARD_KEY, activeLeaderboardType);
+  render();
+});
+
 adminLoginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   try {
     const result = await api("/api/admin/login", {
       method: "POST",
-      body: JSON.stringify({ password: adminLoginForm.elements.password.value }),
+      body: JSON.stringify({ username: ADMIN_USERNAME, password: adminLoginForm.elements.password.value }),
     });
     adminToken = result.token;
+    if (result.state) state = result.state;
     sessionStorage.setItem(ADMIN_TOKEN_KEY, adminToken);
     adminLoginForm.reset();
     showToast("后台已解锁。");
@@ -996,6 +1451,19 @@ adminUserListEl.addEventListener("click", (event) => {
   deleteUser(button.dataset.deleteUser);
 });
 
+adminCircleListEl.addEventListener("click", (event) => {
+  const deleteButton = event.target.closest("[data-delete-circle]");
+  if (deleteButton) {
+    deleteCircle(deleteButton.dataset.deleteCircle);
+    return;
+  }
+
+  const removeButton = event.target.closest("[data-remove-circle-member]");
+  if (removeButton) {
+    removeCircleMember(removeButton.dataset.removeCircleMember, removeButton.dataset.memberId);
+  }
+});
+
 document.querySelector("#seed-reset").addEventListener("click", async () => {
   if (!window.confirm("确认恢复样例数据？这会清空竞猜和结算记录，并把所有用户快乐豆重置为 1000。")) return;
 
@@ -1016,11 +1484,12 @@ document.querySelector("#seed-reset").addEventListener("click", async () => {
 
 setAuthMode("login");
 loadState({ silent: true }).then(() => {
-  if (authToken && getCurrentUser()) showMain();
+  if (adminToken) showAdminPage();
+  else if (authToken && getCurrentUser()) showMain();
 });
 refreshTimer = window.setInterval(() => {
-  if (getCurrentUser()) loadState({ silent: true });
-}, 10000);
+  if (adminToken || getCurrentUser()) loadState({ silent: true });
+}, 5000);
 
 window.addEventListener("beforeunload", () => {
   window.clearInterval(refreshTimer);

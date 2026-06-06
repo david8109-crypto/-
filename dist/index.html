@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#071223" />
     <meta name="description" content="2026 世界杯快乐豆竞猜网站，支持朋友小圈子注册登录、赛程竞猜、快乐豆结算和排行榜。" />
     <title>2026 世界杯快乐豆竞猜</title>
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=20260606-admin-layout" />
   </head>
   <body>
     <div class="stadium-bg" aria-hidden="true">
@@ -22,7 +22,7 @@
         <div class="entry-hero">
           <div class="entry-copy-block">
             <p class="eyebrow">朋友观赛局 / 虚拟积分娱乐</p>
-            <h1>2026 世界杯快乐豆竞猜</h1>
+            <h1>2026<br />美加墨世界杯<br />快乐豆竞猜</h1>
             <p class="entry-copy">
               拉上朋友一起看球、押赛果、看排名。每个新账号默认领取 1000 快乐豆，所有积分只用于站内娱乐。
             </p>
@@ -73,7 +73,7 @@
       <section id="main-view" class="main-view hidden" data-active-tab="matches">
         <header class="topbar">
           <div class="topbar-title">
-            <p class="eyebrow">2026 World Cup Fun Beans</p>
+            <p class="eyebrow">2026美加墨世界杯</p>
             <h1>快乐豆竞猜大厅</h1>
           </div>
           <div class="user-strip">
@@ -136,89 +136,134 @@
                 <button type="submit">解锁</button>
               </form>
 
-              <div id="admin-console" class="hidden">
-                <form id="admin-form" class="admin-form">
-                  <label>
-                    主队
-                    <input name="homeTeam" type="text" required placeholder="巴西" />
-                  </label>
-                  <label>
-                    客队
-                    <input name="awayTeam" type="text" required placeholder="摩洛哥" />
-                  </label>
-                  <label>
-                    开赛时间
-                    <input name="kickoff" type="datetime-local" required />
-                  </label>
-                  <div class="mini-rate-grid">
-                    <label>
-                      主胜
-                      <input name="homeRate" type="number" min="1" step="0.1" value="1.8" required />
-                    </label>
-                    <label>
-                      平局
-                      <input name="drawRate" type="number" min="1" step="0.1" value="2.6" required />
-                    </label>
-                    <label>
-                      客胜
-                      <input name="awayRate" type="number" min="1" step="0.1" value="2.1" required />
-                    </label>
-                  </div>
-                  <p class="admin-list-title">比分倍率</p>
-                  <div class="mini-rate-grid odds-grid">
-                    <label>1-0 <input name="score_1_0" type="number" min="1" step="0.1" value="14.0" required /></label>
-                    <label>2-0 <input name="score_2_0" type="number" min="1" step="0.1" value="25.0" required /></label>
-                    <label>2-1 <input name="score_2_1" type="number" min="1" step="0.1" value="13.0" required /></label>
-                    <label>3-0 <input name="score_3_0" type="number" min="1" step="0.1" value="60.0" required /></label>
-                    <label>3-1 <input name="score_3_1" type="number" min="1" step="0.1" value="39.0" required /></label>
-                    <label>3-2 <input name="score_3_2" type="number" min="1" step="0.1" value="42.0" required /></label>
-                    <label>4-0 <input name="score_4_0" type="number" min="1" step="0.1" value="150.0" required /></label>
-                    <label>4-1 <input name="score_4_1" type="number" min="1" step="0.1" value="100.0" required /></label>
-                    <label>4-2 <input name="score_4_2" type="number" min="1" step="0.1" value="100.0" required /></label>
-                    <label>5-0 <input name="score_5_0" type="number" min="1" step="0.1" value="300.0" required /></label>
-                    <label>5-1 <input name="score_5_1" type="number" min="1" step="0.1" value="250.0" required /></label>
-                    <label>5-2 <input name="score_5_2" type="number" min="1" step="0.1" value="250.0" required /></label>
-                    <label>胜其它 <input name="score_win_other" type="number" min="1" step="0.1" value="120.0" required /></label>
-                    <label>0-0 <input name="score_0_0" type="number" min="1" step="0.1" value="13.0" required /></label>
-                    <label>1-1 <input name="score_1_1" type="number" min="1" step="0.1" value="7.0" required /></label>
-                    <label>2-2 <input name="score_2_2" type="number" min="1" step="0.1" value="15.0" required /></label>
-                    <label>3-3 <input name="score_3_3" type="number" min="1" step="0.1" value="60.0" required /></label>
-                    <label>平其它 <input name="score_draw_other" type="number" min="1" step="0.1" value="300.0" required /></label>
-                    <label>0-1 <input name="score_0_1" type="number" min="1" step="0.1" value="7.0" required /></label>
-                    <label>0-2 <input name="score_0_2" type="number" min="1" step="0.1" value="7.5" required /></label>
-                    <label>1-2 <input name="score_1_2" type="number" min="1" step="0.1" value="6.5" required /></label>
-                    <label>0-3 <input name="score_0_3" type="number" min="1" step="0.1" value="12.5" required /></label>
-                    <label>1-3 <input name="score_1_3" type="number" min="1" step="0.1" value="11.5" required /></label>
-                    <label>2-3 <input name="score_2_3" type="number" min="1" step="0.1" value="22.0" required /></label>
-                    <label>0-4 <input name="score_0_4" type="number" min="1" step="0.1" value="27.0" required /></label>
-                    <label>1-4 <input name="score_1_4" type="number" min="1" step="0.1" value="25.0" required /></label>
-                    <label>2-4 <input name="score_2_4" type="number" min="1" step="0.1" value="55.0" required /></label>
-                    <label>0-5 <input name="score_0_5" type="number" min="1" step="0.1" value="55.0" required /></label>
-                    <label>1-5 <input name="score_1_5" type="number" min="1" step="0.1" value="65.0" required /></label>
-                    <label>2-5 <input name="score_2_5" type="number" min="1" step="0.1" value="120.0" required /></label>
-                    <label>负其它 <input name="score_lose_other" type="number" min="1" step="0.1" value="45.0" required /></label>
-                  </div>
-                  <p class="admin-list-title">总进球数倍率</p>
-                  <div class="mini-rate-grid odds-grid">
-                    <label>0 <input name="goals_0" type="number" min="1" step="0.1" value="13.0" required /></label>
-                    <label>1 <input name="goals_1" type="number" min="1" step="0.1" value="5.0" required /></label>
-                    <label>2 <input name="goals_2" type="number" min="1" step="0.1" value="3.6" required /></label>
-                    <label>3 <input name="goals_3" type="number" min="1" step="0.1" value="3.35" required /></label>
-                    <label>4 <input name="goals_4" type="number" min="1" step="0.1" value="5.25" required /></label>
-                    <label>5 <input name="goals_5" type="number" min="1" step="0.1" value="9.25" required /></label>
-                    <label>6 <input name="goals_6" type="number" min="1" step="0.1" value="16.0" required /></label>
-                    <label>7+ <input name="goals_7_plus" type="number" min="1" step="0.1" value="25.0" required /></label>
-                  </div>
-                  <button id="admin-submit" type="submit">新增比赛</button>
-                  <button id="admin-cancel-edit" class="subtle-button hidden" type="button">取消修改</button>
-                </form>
+              <div id="admin-console" class="admin-console hidden">
+                <div id="admin-overview" class="admin-overview" aria-label="后台概览"></div>
 
-                <div class="admin-tools">
-                  <button id="seed-reset" class="subtle-button danger-button" type="button">恢复样例</button>
+                <div class="admin-workspace">
+                  <section class="admin-section admin-match-section" aria-label="比赛管理">
+                    <div class="admin-section-head">
+                      <div>
+                        <h3>比赛管理</h3>
+                        <p class="record-meta">新增赛程、调整倍率，或录入最终比分完成结算。</p>
+                      </div>
+                    </div>
+                    <form id="admin-form" class="admin-form">
+                      <label>
+                        主队
+                        <input name="homeTeam" type="text" required placeholder="巴西" />
+                      </label>
+                      <label>
+                        客队
+                        <input name="awayTeam" type="text" required placeholder="摩洛哥" />
+                      </label>
+                      <label>
+                        开赛时间
+                        <input name="kickoff" type="datetime-local" required />
+                      </label>
+                      <div class="mini-rate-grid">
+                        <label>
+                          主胜
+                          <input name="homeRate" type="number" min="1" step="0.1" value="1.8" required />
+                        </label>
+                        <label>
+                          平局
+                          <input name="drawRate" type="number" min="1" step="0.1" value="2.6" required />
+                        </label>
+                        <label>
+                          客胜
+                          <input name="awayRate" type="number" min="1" step="0.1" value="2.1" required />
+                        </label>
+                      </div>
+                      <details class="admin-odds-panel">
+                        <summary>展开比分和总进球倍率</summary>
+                        <p class="admin-list-title">比分倍率</p>
+                        <div class="mini-rate-grid odds-grid">
+                          <label>1-0 <input name="score_1_0" type="number" min="1" step="0.1" value="14.0" required /></label>
+                          <label>2-0 <input name="score_2_0" type="number" min="1" step="0.1" value="25.0" required /></label>
+                          <label>2-1 <input name="score_2_1" type="number" min="1" step="0.1" value="13.0" required /></label>
+                          <label>3-0 <input name="score_3_0" type="number" min="1" step="0.1" value="60.0" required /></label>
+                          <label>3-1 <input name="score_3_1" type="number" min="1" step="0.1" value="39.0" required /></label>
+                          <label>3-2 <input name="score_3_2" type="number" min="1" step="0.1" value="42.0" required /></label>
+                          <label>4-0 <input name="score_4_0" type="number" min="1" step="0.1" value="150.0" required /></label>
+                          <label>4-1 <input name="score_4_1" type="number" min="1" step="0.1" value="100.0" required /></label>
+                          <label>4-2 <input name="score_4_2" type="number" min="1" step="0.1" value="100.0" required /></label>
+                          <label>5-0 <input name="score_5_0" type="number" min="1" step="0.1" value="300.0" required /></label>
+                          <label>5-1 <input name="score_5_1" type="number" min="1" step="0.1" value="250.0" required /></label>
+                          <label>5-2 <input name="score_5_2" type="number" min="1" step="0.1" value="250.0" required /></label>
+                          <label>胜其它 <input name="score_win_other" type="number" min="1" step="0.1" value="120.0" required /></label>
+                          <label>0-0 <input name="score_0_0" type="number" min="1" step="0.1" value="13.0" required /></label>
+                          <label>1-1 <input name="score_1_1" type="number" min="1" step="0.1" value="7.0" required /></label>
+                          <label>2-2 <input name="score_2_2" type="number" min="1" step="0.1" value="15.0" required /></label>
+                          <label>3-3 <input name="score_3_3" type="number" min="1" step="0.1" value="60.0" required /></label>
+                          <label>平其它 <input name="score_draw_other" type="number" min="1" step="0.1" value="300.0" required /></label>
+                          <label>0-1 <input name="score_0_1" type="number" min="1" step="0.1" value="7.0" required /></label>
+                          <label>0-2 <input name="score_0_2" type="number" min="1" step="0.1" value="7.5" required /></label>
+                          <label>1-2 <input name="score_1_2" type="number" min="1" step="0.1" value="6.5" required /></label>
+                          <label>0-3 <input name="score_0_3" type="number" min="1" step="0.1" value="12.5" required /></label>
+                          <label>1-3 <input name="score_1_3" type="number" min="1" step="0.1" value="11.5" required /></label>
+                          <label>2-3 <input name="score_2_3" type="number" min="1" step="0.1" value="22.0" required /></label>
+                          <label>0-4 <input name="score_0_4" type="number" min="1" step="0.1" value="27.0" required /></label>
+                          <label>1-4 <input name="score_1_4" type="number" min="1" step="0.1" value="25.0" required /></label>
+                          <label>2-4 <input name="score_2_4" type="number" min="1" step="0.1" value="55.0" required /></label>
+                          <label>0-5 <input name="score_0_5" type="number" min="1" step="0.1" value="55.0" required /></label>
+                          <label>1-5 <input name="score_1_5" type="number" min="1" step="0.1" value="65.0" required /></label>
+                          <label>2-5 <input name="score_2_5" type="number" min="1" step="0.1" value="120.0" required /></label>
+                          <label>负其它 <input name="score_lose_other" type="number" min="1" step="0.1" value="45.0" required /></label>
+                        </div>
+                        <p class="admin-list-title">总进球数倍率</p>
+                        <div class="mini-rate-grid odds-grid">
+                          <label>0 <input name="goals_0" type="number" min="1" step="0.1" value="13.0" required /></label>
+                          <label>1 <input name="goals_1" type="number" min="1" step="0.1" value="5.0" required /></label>
+                          <label>2 <input name="goals_2" type="number" min="1" step="0.1" value="3.6" required /></label>
+                          <label>3 <input name="goals_3" type="number" min="1" step="0.1" value="3.35" required /></label>
+                          <label>4 <input name="goals_4" type="number" min="1" step="0.1" value="5.25" required /></label>
+                          <label>5 <input name="goals_5" type="number" min="1" step="0.1" value="9.25" required /></label>
+                          <label>6 <input name="goals_6" type="number" min="1" step="0.1" value="16.0" required /></label>
+                          <label>7+ <input name="goals_7_plus" type="number" min="1" step="0.1" value="25.0" required /></label>
+                        </div>
+                      </details>
+                      <div class="admin-form-actions">
+                        <button id="admin-submit" type="submit">新增比赛</button>
+                        <button id="admin-cancel-edit" class="subtle-button hidden" type="button">取消修改</button>
+                      </div>
+                    </form>
+                    <div id="admin-match-list" class="admin-match-list"></div>
+                  </section>
+
+                  <aside class="admin-side-stack">
+                    <section class="admin-section" aria-label="圈子管理">
+                      <div class="admin-section-head">
+                        <div>
+                          <h3>排行榜圈子</h3>
+                          <p class="record-meta">查看圈子成员，移除误加入成员，或删除不再使用的圈子。</p>
+                        </div>
+                      </div>
+                      <div id="admin-circle-list" class="admin-match-list"></div>
+                    </section>
+
+                    <section class="admin-section" aria-label="用户管理">
+                      <div class="admin-section-head">
+                        <div>
+                          <h3>用户管理</h3>
+                          <p class="record-meta">调整快乐豆余额，清理测试用户。</p>
+                        </div>
+                      </div>
+                      <div id="admin-user-list" class="admin-match-list"></div>
+                    </section>
+
+                    <section class="admin-section admin-danger-zone" aria-label="数据维护">
+                      <div class="admin-section-head">
+                        <div>
+                          <h3>数据维护</h3>
+                          <p class="record-meta">恢复样例会清空比赛、竞猜和结算记录。</p>
+                        </div>
+                      </div>
+                      <div class="admin-tools">
+                        <button id="seed-reset" class="subtle-button danger-button" type="button">恢复样例</button>
+                      </div>
+                    </section>
+                  </aside>
                 </div>
-
-                <div id="admin-match-list" class="admin-match-list"></div>
-                <div id="admin-user-list" class="admin-match-list"></div>
               </div>
             </section>
           </aside>
@@ -227,7 +272,6 @@
             <div id="matches-tab" class="tab-panel active">
               <div class="section-title">
                 <div>
-                  <p class="eyebrow">Match Center</p>
                   <h2>赛程竞猜</h2>
                   <p class="section-note">每日 21:00 开盘，24:00 收盘，倍率每 1 小时刷新一次。</p>
                 </div>
@@ -238,7 +282,6 @@
             <div id="profile-tab" class="tab-panel">
               <div class="section-title">
                 <div>
-                  <p class="eyebrow">My Beans</p>
                   <h2>我的快乐豆记录</h2>
                 </div>
               </div>
@@ -255,10 +298,45 @@
             <div id="leaderboard-tab" class="tab-panel">
               <div class="section-title">
                 <div>
-                  <p class="eyebrow">Live Ranking</p>
                   <h2>朋友排行榜</h2>
+                  <p class="section-note">可查看全站排行，也可以建立或加入朋友圈子，只和圈内成员比排名。</p>
                 </div>
               </div>
+              <section class="circle-panel" aria-label="圈子排行">
+                <div class="circle-head">
+                  <div>
+                    <h3>圈子</h3>
+                    <p id="active-circle-summary">当前显示全站排行榜。</p>
+                  </div>
+                  <div id="circle-filter-list" class="circle-filter-list" aria-label="排行榜范围"></div>
+                </div>
+                <div class="circle-actions">
+                  <form id="circle-create-form" class="circle-form">
+                    <label>
+                      建立圈子
+                      <input name="name" type="text" minlength="2" maxlength="24" placeholder="例如：周末看球群" required />
+                    </label>
+                    <label>
+                      设置口令
+                      <input name="passcode" type="text" minlength="4" maxlength="32" placeholder="4-32 位口令" required />
+                    </label>
+                    <button type="submit">创建圈子</button>
+                  </form>
+                  <form id="circle-search-form" class="circle-form">
+                    <label>
+                      搜索圈子
+                      <input name="query" type="search" maxlength="24" placeholder="输入圈子名称" required />
+                    </label>
+                    <label>
+                      加入口令
+                      <input name="passcode" type="text" minlength="4" maxlength="32" placeholder="创建者告诉你的口令" required />
+                    </label>
+                    <button type="submit">搜索圈子</button>
+                  </form>
+                </div>
+                <div id="circle-search-results" class="circle-search-results"></div>
+              </section>
+              <div id="leaderboard-type-switcher" class="leaderboard-type-switcher" aria-label="榜单类型"></div>
               <div id="leaderboard-list" class="leaderboard-list"></div>
             </div>
 
@@ -268,6 +346,6 @@
     </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="app.js"></script>
+    <script src="app.js?v=20260606-admin-layout"></script>
   </body>
 </html>
