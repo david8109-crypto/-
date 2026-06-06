@@ -1,0 +1,11 @@
+server {
+    listen 8085;
+    server_name your-domain.com;
+
+    root /var/www/worldcup-funbeans/dist;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

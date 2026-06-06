@@ -1,0 +1,13 @@
+{
+  "name": "world-cup-fun-beans-frontend",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Static frontend for the 2026 World Cup fun-beans guessing site.",
+  "scripts": {
+    "build": "node scripts/build-dist.js",
+    "check": "node --check app.js && node --check scripts/build-dist.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

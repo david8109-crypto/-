@@ -1,0 +1,32 @@
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "..");
+const dist = path.join(root, "dist");
+const files = ["index.html", "styles.css", "app.js"];
+const assets = path.join(root, "assets");
+
+function copyDir(source, target) {
+  fs.mkdirSync(target, { recursive: true });
+  for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+    const sourcePath = path.join(source, entry.name);
+    const targetPath = path.join(target, entry.name);
+    if (entry.isDirectory()) {
+      copyDir(sourcePath, targetPath);
+    } else {
+      fs.copyFileSync(sourcePath, targetPath);
+    }
+  }
+}
+
+fs.mkdirSync(dist, { recursive: true });
+
+for (const file of files) {
+  fs.copyFileSync(path.join(root, file), path.join(dist, file));
+}
+
+if (fs.existsSync(assets)) {
+  copyDir(assets, path.join(dist, "assets"));
+}
+
+console.log(`dist generated: ${dist}`);
