@@ -2,6 +2,9 @@ node_modules/
 .tools/
 .mysql-data/
 backend/target/
+dist/
+release/
+*.zip
 frontend-e2e.png
 .env
 .env.*
